@@ -18,12 +18,15 @@ $tag = 'uitgelicht';
 
 // get posts
 $pages = $kirby->site()->index()
-    ->filterBy('template', 'blogpost');
-// $pages = $pages->filter(function ($page) use ($fromDate) {
-//     return $page->date()->toDate('Y-m-d') >= $fromDate;
-// });
-// $pages = $pages->filterBy('tags', $tag, ',');
-$pages = $pages->sortBy('date', 'desc')->limit(20);
+    ->filterBy('template', 'blogpost')
+    // ->filter(function ($page) {
+    //     $date = $page->date()->toDate('yyyy-MM-dd');
+    //     return $date >= '2026-01-01' && $date <= '2026-12-31';
+    // })
+    // ->filterBy('tags', $tag, ',')
+    ->sortBy('date', 'desc')
+    ->limit(10);
+
 $records = [];
 $seenRkeys = [];
 

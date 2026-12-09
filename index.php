@@ -182,6 +182,23 @@ Kirby::plugin('mirthe/atprotoexport', [
 
                 throw new \Kirby\Exception\PermissionException('Unauthorized');
             }
+        ],
+
+        [
+            'pattern' => 'atprotoexport/migrate',
+            'method'  => 'GET|POST',
+            'action'  => function () {
+                $kirby = kirby();
+
+                if (
+                    ($user = $kirby->user()) &&
+                    $user->role()->id() === 'admin'
+                ) {
+                    return include __DIR__ . '/migrate.php';
+                }
+
+                throw new \Kirby\Exception\PermissionException('Unauthorized');
+            }
         ]
 
     ]

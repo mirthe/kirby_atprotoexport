@@ -17,7 +17,7 @@ Learn more: https://standard.site/
 - Export Kirby blog posts to JSON.
 - Select posts by publication date or tag.
 - Include metadata such as title, description, category, tags and publication date.
-- Derive stable ATProto TID record keys from Kirby page UUIDs.
+- Derive stable 13-character ATProto document keys from Kirby page UUIDs.
 - Publish records using the ATProto API.
 - Automatically detect existing records and update them when necessary.
 - Batch record creation and updates using `com.atproto.repo.applyWrites`.
@@ -116,6 +116,15 @@ calendar date. It keeps the record whose key matches the current export and
 leaves groups without a matching export key untouched. The page previews every
 planned deletion and requires an explicit, CSRF-protected confirmation.
 
+The key migration page is available at `/atprotoexport/migrate`. It matches
+legacy 16-character keys against the UUID and path of local blog posts, then
+previews a create-at-new-key/delete-old-key migration using the current export
+key helper. It does not change records without an exact local match, and it
+requires explicit CSRF-protected confirmation. If the target key already
+exists, the old key is removed only when both records contain identical data.
+Changing a record key changes its AT-URI; external references to the old URI
+are not redirected.
+
 ## API
 
 The plugin communicates with the following ATProto endpoints:
@@ -206,7 +215,7 @@ To make individual articles discoverable, add the following to the `<head>` sect
 <?php endif ?>
 ```
 
-The publication link should be included on every page. The document link should only be included on individual blog posts. The plugin's `mirtheAtprotoDocumentRkey()` helper derives a valid, stable AT Protocol TID from the Kirby page UUID; use the same helper wherever you construct document AT-URIs.
+The publication link should be included on every page. The document link should only be included on individual blog posts. The plugin's `mirtheAtprotoDocumentRkey()` helper derives the stable 13-character document key from the Kirby page UUID; use the same helper wherever you construct document AT-URIs. The key is syntactically accepted for the TID record-key format, but its hash-derived timestamp component does not represent the time the record was created.
 
 Replace `YOUR_REPO_ID` and `YOUR_PUBLICATION_ID` with your own values.
 

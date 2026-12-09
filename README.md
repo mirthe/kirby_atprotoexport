@@ -17,10 +17,11 @@ Learn more: https://standard.site/
 - Export Kirby blog posts to JSON.
 - Select posts by publication date or tag.
 - Include metadata such as title, description, category, tags and publication date.
-- Use Kirby UUIDs as ATProto record keys.
+- Derive stable ATProto TID record keys from Kirby page UUIDs.
 - Publish records using the ATProto API.
 - Automatically detect existing records and update them when necessary.
 - Batch record creation and updates using `com.atproto.repo.applyWrites`.
+- Preview and remove duplicate documents by title and publication date.
 
 ## Requirements
 
@@ -71,7 +72,7 @@ The export contains:
 - Repository identifier
 - Collection (record type)
 - Records containing:
-  - Record key (Kirby UUID)
+  - Record key (stable TID derived from the Kirby UUID)
   - Record type
   - Site URL
   - Title
@@ -107,7 +108,13 @@ The publishing endpoint is available through the Kirby panel:
 
 `/atprotoexport/publish`
 
-The publishing routes are restricted to authenticated panel users.
+The export, publishing and deduplication routes are restricted to authenticated panel administrators.
+
+The duplicate cleanup page is available at `/atprotoexport/dedupe`. It groups
+records in the configured publication by normalized title and publication
+calendar date. It keeps the record whose key matches the current export and
+leaves groups without a matching export key untouched. The page previews every
+planned deletion and requires an explicit, CSRF-protected confirmation.
 
 ## API
 
@@ -117,7 +124,8 @@ The plugin communicates with the following ATProto endpoints:
 |---|---|
 | `com.atproto.server.createSession` | Authentication |
 | `com.atproto.repo.getRecord` | Check existing records |
-| `com.atproto.repo.applyWrites` | Create or update records |
+| `com.atproto.repo.listRecords` | Find existing and duplicate records |
+| `com.atproto.repo.applyWrites` | Create, update or delete records |
 
 ## One-time Setup
 

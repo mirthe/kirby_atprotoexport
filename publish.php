@@ -35,68 +35,6 @@ function standardSiteResult(string $title, string $message): void
 
 
 /**
- * AT Protocol API request
- */
-function standardSiteRequest(
-    string $pds,
-    string $endpoint,
-    string $method = 'POST',
-    ?array $payload = null,
-    ?string $token = null
-): array {
-
-    $ch = curl_init(rtrim($pds, '/') . '/xrpc/' . $endpoint);
-
-    $headers = [
-        'Accept: application/json',
-    ];
-
-    if ($payload !== null) {
-        $headers[] = 'Content-Type: application/json';
-    }
-
-    if ($token !== null) {
-        $headers[] = 'Authorization: Bearer ' . $token;
-    }
-
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CUSTOMREQUEST => $method,
-        CURLOPT_HTTPHEADER => $headers,
-        CURLOPT_TIMEOUT => 30,
-    ]);
-
-    if ($payload !== null) {
-        curl_setopt(
-            $ch,
-            CURLOPT_POSTFIELDS,
-            json_encode(
-                $payload,
-                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
-            )
-        );
-    }
-
-    $response = curl_exec($ch);
-    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $error = curl_error($ch);
-
-    curl_close($ch);
-
-    if ($response === false) {
-        throw new RuntimeException('Connection error: ' . $error);
-    }
-
-    $data = json_decode($response, true);
-
-    return [
-        'status' => $status,
-        'data' => is_array($data) ? $data : [],
-    ];
-}
-
-
-/**
  * Read and validate the export file
  */
 if (!is_file($file) || !is_readable($file)) {
@@ -157,7 +95,9 @@ foreach ($export['records'] as $item) {
     if (
         !is_array($record) ||
         ($record['$type'] ?? null) !== $collection ||
-        ($record['site'] ?? null) !== $publication
+        ($record['site'] ?? null) !== $publication ||
+        !is_string($record['path'] ?? null) ||
+        $record['path'] === ''
     ) {
         standardSiteResult(
             'Invalid record',
@@ -242,7 +182,7 @@ if (
  */
 try {
 
-    $login = standardSiteRequest(
+    $login = mirtheAtprotoRequest(
         $pds,
         'com.atproto.server.createSession',
         'POST',
@@ -271,6 +211,37 @@ try {
 
     $token = $login['data']['accessJwt'];
 
+    /**
+     * Find existing documents by their stable Kirby path as well as by rkey.
+     */
+    $existingByPath = [];
+
+    foreach (
+        mirtheAtprotoListRecords($pds, $repo, $collection, $token)
+        as $existingRecord
+    ) {
+        $value = $existingRecord['value'] ?? null;
+        $uri = $existingRecord['uri'] ?? null;
+
+        if (
+            !is_array($value) ||
+            ($value['site'] ?? null) !== $publication ||
+            !is_string($value['path'] ?? null) ||
+            !is_string($uri)
+        ) {
+            continue;
+        }
+
+        $lastSlash = strrpos($uri, '/');
+
+        if ($lastSlash === false || $lastSlash === strlen($uri) - 1) {
+            continue;
+        }
+
+        $existingRkey = substr($uri, $lastSlash + 1);
+        $existingByPath[$value['path']][$existingRkey] = true;
+    }
+
 
     /**
      * Bestaande records controleren
@@ -284,13 +255,23 @@ try {
         $rkey = $item['rkey'];
         $record = $item['record'];
 
+        foreach (array_keys($existingByPath[$record['path']] ?? []) as $existingRkey) {
+            if ($existingRkey !== $rkey) {
+                standardSiteResult(
+                    'Possible duplicate document',
+                    'A document with the same path already exists under a different record key (' .
+                    $existingRkey . '). No records were published; review this key before continuing.'
+                );
+            }
+        }
+
         $query = http_build_query([
             'repo' => $repo,
             'collection' => $collection,
             'rkey' => $rkey,
         ]);
 
-        $existing = standardSiteRequest(
+        $existing = mirtheAtprotoRequest(
             $pds,
             'com.atproto.repo.getRecord?' . $query,
             'GET',
@@ -332,7 +313,7 @@ try {
     /**
      * Batch publiceren
      */
-    $result = standardSiteRequest(
+    $result = mirtheAtprotoRequest(
         $pds,
         'com.atproto.repo.applyWrites',
         'POST',

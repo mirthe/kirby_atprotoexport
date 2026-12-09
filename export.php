@@ -23,11 +23,11 @@ $pages = $kirby->site()->index()
 //     return $page->date()->toDate('Y-m-d') >= $fromDate;
 // });
 // $pages = $pages->filterBy('tags', $tag, ',');
-$pages = $pages->sortBy('date', 'desc')->limit(10);
+$pages = $pages->sortBy('date', 'desc')->limit(20);
 $records = [];
 
 foreach ($pages as $page) {
-    $rkey = explode('://', $page->uuid())[1];
+    $rkey = mirtheAtprotoDocumentRkey((string)$page->uuid());
 
     $publishedAt = (new DateTime($page->date()->value()))
         ->setTimezone(new DateTimeZone('UTC'))

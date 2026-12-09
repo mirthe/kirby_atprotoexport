@@ -1,5 +1,20 @@
 <?php
 
+function mirtheAtprotoDocumentRkey(string $uuid): string
+{
+    $alphabet = '234567abcdefghijklmnopqrstuvwxyz';
+    $firstCharacterAlphabet = substr($alphabet, 0, 16);
+    $digest = hash('sha256', $uuid, true);
+
+    $rkey = $firstCharacterAlphabet[ord($digest[0]) % strlen($firstCharacterAlphabet)];
+
+    for ($i = 1; $i < 13; $i++) {
+        $rkey .= $alphabet[ord($digest[$i]) % strlen($alphabet)];
+    }
+
+    return $rkey;
+}
+
 Kirby::plugin('mirthe/atprotoexport', [
     'options' => [
         'repo'        => 'did:plc:' . option('atprotoexport.repo'),

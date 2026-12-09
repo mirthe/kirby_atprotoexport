@@ -143,7 +143,18 @@ foreach ($export['records'] as $item) {
 
     if (
         !is_string($rkey) ||
-        $rkey === '' ||
+        preg_match(
+            '/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/',
+            $rkey
+        ) !== 1
+    ) {
+        standardSiteResult(
+            'Invalid record key',
+            'Generate a new export before publishing. Record keys must be valid AT Protocol TIDs.'
+        );
+    }
+
+    if (
         !is_array($record) ||
         ($record['$type'] ?? null) !== $collection ||
         ($record['site'] ?? null) !== $publication

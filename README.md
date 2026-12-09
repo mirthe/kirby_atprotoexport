@@ -194,11 +194,11 @@ To make individual articles discoverable, add the following to the `<head>` sect
 
 <?php if ($page->template()->name() === 'blogpost'): ?>
 <link rel="site.standard.document"
-      href="at://YOUR_REPO_ID/site.standard.document/<?= explode('://', $page->uuid())[1] ?>" />
+      href="at://YOUR_REPO_ID/site.standard.document/<?= mirtheAtprotoDocumentRkey((string)$page->uuid()) ?>" />
 <?php endif ?>
 ```
 
-The publication link should be included on every page. The document link should only be included on individual blog posts.
+The publication link should be included on every page. The document link should only be included on individual blog posts. The plugin's `mirtheAtprotoDocumentRkey()` helper derives a valid, stable AT Protocol TID from the Kirby page UUID; use the same helper wherever you construct document AT-URIs.
 
 Replace `YOUR_REPO_ID` and `YOUR_PUBLICATION_ID` with your own values.
 

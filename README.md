@@ -17,11 +17,10 @@ Learn more: https://standard.site/
 - Export Kirby blog posts to JSON.
 - Select posts by publication date or tag.
 - Include metadata such as title, description, category, tags and publication date.
-- Derive stable 13-character ATProto document keys from Kirby page UUIDs.
+- Generate date-based ATProto TID document keys from Kirby page UUIDs.
 - Publish records using the ATProto API.
 - Automatically detect existing records and update them when necessary.
 - Batch record creation and updates using `com.atproto.repo.applyWrites`.
-- Preview and remove duplicate documents by title and publication date.
 
 ## Requirements
 
@@ -54,12 +53,15 @@ return [
         'publication' => 'your-publication-record-key',
         'pds'         => 'https://eurosky.social',
         'identifier'  => 'your-handle',
-        'password'    => 'your-app-password'
+        'password'    => 'your-app-password',
+        'timezone'    => 'Europe/Amsterdam'
     ]
 ];
 ```
 
 Use an app password rather than your regular account password whenever possible.
+The optional `timezone` setting (default `Europe/Amsterdam`) is used to
+interpret Kirby publication dates before converting them to UTC for ATProto.
 
 ## Export
 
@@ -72,7 +74,7 @@ The export contains:
 - Repository identifier
 - Collection (record type)
 - Records containing:
-  - Record key (stable TID derived from the Kirby UUID)
+  - Record key (TID derived from the article publication date and Kirby UUID)
   - Record type
   - Site URL
   - Title
@@ -108,22 +110,7 @@ The publishing endpoint is available through the Kirby panel:
 
 `/atprotoexport/publish`
 
-The export, publishing and deduplication routes are restricted to authenticated panel administrators.
-
-The duplicate cleanup page is available at `/atprotoexport/dedupe`. It groups
-records in the configured publication by normalized title and publication
-calendar date. It keeps the record whose key matches the current export and
-leaves groups without a matching export key untouched. The page previews every
-planned deletion and requires an explicit, CSRF-protected confirmation.
-
-The key migration page is available at `/atprotoexport/migrate`. It matches
-legacy 16-character keys against the UUID and path of local blog posts, then
-previews a create-at-new-key/delete-old-key migration using the current export
-key helper. It does not change records without an exact local match, and it
-requires explicit CSRF-protected confirmation. If the target key already
-exists, the old key is removed only when both records contain identical data.
-Changing a record key changes its AT-URI; external references to the old URI
-are not redirected.
+The export and publishing routes are restricted to authenticated panel administrators.
 
 ## API
 
@@ -133,7 +120,7 @@ The plugin communicates with the following ATProto endpoints:
 |---|---|
 | `com.atproto.server.createSession` | Authentication |
 | `com.atproto.repo.getRecord` | Check existing records |
-| `com.atproto.repo.listRecords` | Find existing and duplicate records |
+| `com.atproto.repo.listRecords` | Check for existing documents with matching paths |
 | `com.atproto.repo.applyWrites` | Create, update or delete records |
 
 ## One-time Setup
@@ -211,11 +198,14 @@ To make individual articles discoverable, add the following to the `<head>` sect
 
 <?php if ($page->template()->name() === 'blogpost'): ?>
 <link rel="site.standard.document"
-      href="at://YOUR_REPO_ID/site.standard.document/<?= mirtheAtprotoDocumentRkey((string)$page->uuid()) ?>" />
+      href="at://YOUR_REPO_ID/site.standard.document/<?= mirtheAtprotoDocumentRkey(
+          (string)$page->uuid(),
+          mirtheAtprotoPublishedAt((string)$page->date()->value())
+      ) ?>" />
 <?php endif ?>
 ```
 
-The publication link should be included on every page. The document link should only be included on individual blog posts. The plugin's `mirtheAtprotoDocumentRkey()` helper derives the stable 13-character document key from the Kirby page UUID; use the same helper wherever you construct document AT-URIs. The key is syntactically accepted for the TID record-key format, but its hash-derived timestamp component does not represent the time the record was created.
+The publication link should be included on every page. The document link should only be included on individual blog posts. The plugin's `mirtheAtprotoDocumentRkey()` helper derives a TID from the article publication date and UUID; use the same helper wherever you construct document AT-URIs. Changing a post's date changes its key and AT-URI.
 
 Replace `YOUR_REPO_ID` and `YOUR_PUBLICATION_ID` with your own values.
 

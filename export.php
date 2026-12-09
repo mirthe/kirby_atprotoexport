@@ -25,33 +25,18 @@ $pages = $kirby->site()->index()
 // $pages = $pages->filterBy('tags', $tag, ',');
 $pages = $pages->sortBy('date', 'desc')->limit(20);
 $records = [];
+$seenRkeys = [];
 
 foreach ($pages as $page) {
-    $rkey = mirtheAtprotoDocumentRkey((string)$page->uuid());
+    $item = mirtheAtprotoDocumentRecord($page, $publication);
+    $rkey = $item['rkey'];
 
-    $publishedAt = (new DateTime($page->date()->value()))
-        ->setTimezone(new DateTimeZone('UTC'))
-        ->format('Y-m-d\TH:i:s.v\Z');
+    if (isset($seenRkeys[$rkey])) {
+        throw new RuntimeException('Two blog posts generated the same AT Protocol record key: ' . $rkey);
+    }
 
-    $records[] = [
-        'rkey' => $rkey,
-        'record' => [
-            '$type' => $collection,
-            'site' => $publication,
-            'title' => $page->title()->value(),
-            'description' => html_entity_decode(
-                $page->intro()->excerpt(200)->value(),
-                ENT_QUOTES | ENT_HTML5,
-                'UTF-8'
-            ),
-            'tags' => array_values(array_filter(array_merge(
-                [$page->category()->value()],
-                $page->tags()->split(',')
-            ))),
-            'path' => '/' . $page->id(),
-            'publishedAt' => $publishedAt,
-        ],
-    ];
+    $seenRkeys[$rkey] = true;
+    $records[] = $item;
 }
 
 

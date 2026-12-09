@@ -1,18 +1,76 @@
 <?php
 
-function mirtheAtprotoDocumentRkey(string $uuid): string
+function mirtheAtprotoPageDateTime(string $date): DateTimeImmutable
+{
+    $timezone = option('mirthe.atprotoexport.timezone');
+
+    if (!is_string($timezone) || $timezone === '') {
+        throw new InvalidArgumentException('Missing timezone for AT Protocol publication dates.');
+    }
+
+    return new DateTimeImmutable($date, new DateTimeZone($timezone));
+}
+
+function mirtheAtprotoPublishedAt(string $date): string
+{
+    return mirtheAtprotoPageDateTime($date)
+        ->setTimezone(new DateTimeZone('UTC'))
+        ->format('Y-m-d\TH:i:s.v\Z');
+}
+
+function mirtheAtprotoDocumentRkey(string $uuid, string $publishedAt): string
 {
     $alphabet = '234567abcdefghijklmnopqrstuvwxyz';
-    $firstCharacterAlphabet = substr($alphabet, 0, 16);
     $digest = hash('sha256', $uuid, true);
+    $date = new DateTimeImmutable($publishedAt);
+    $timestampMicros = (int)$date->format('U') * 1_000_000 + (int)$date->format('u');
+    // Keep the TID tied to the publication time while deriving stable tie-breakers from the UUID.
+    $timestampMicros += ((ord($digest[1]) << 8) | ord($digest[2])) % 1_000;
 
-    $rkey = $firstCharacterAlphabet[ord($digest[0]) % strlen($firstCharacterAlphabet)];
+    if ($timestampMicros < 0 || $timestampMicros > 9_007_199_254_740_991) {
+        throw new InvalidArgumentException('The publication date is outside the TID timestamp range.');
+    }
 
-    for ($i = 1; $i < 13; $i++) {
-        $rkey .= $alphabet[ord($digest[$i]) % strlen($alphabet)];
+    $clockId = ((ord($digest[0]) << 2) | (ord($digest[1]) >> 6)) & 0x3ff;
+    $value = $timestampMicros * 1_024 + $clockId;
+    $rkey = '';
+
+    for ($i = 0; $i < 13; $i++) {
+        $rkey = $alphabet[$value % 32] . $rkey;
+        $value = intdiv($value, 32);
+    }
+
+    if ($value !== 0) {
+        throw new InvalidArgumentException('The generated TID exceeds 13 characters.');
     }
 
     return $rkey;
+}
+
+function mirtheAtprotoDocumentRecord($page, string $publication): array
+{
+    $uuid = (string)$page->uuid();
+    $publishedAt = mirtheAtprotoPublishedAt((string)$page->date()->value());
+
+    return [
+        'rkey' => mirtheAtprotoDocumentRkey($uuid, $publishedAt),
+        'record' => [
+            '$type' => 'site.standard.document',
+            'site' => $publication,
+            'title' => $page->title()->value(),
+            'description' => html_entity_decode(
+                $page->intro()->excerpt(200)->value(),
+                ENT_QUOTES | ENT_HTML5,
+                'UTF-8'
+            ),
+            'tags' => array_values(array_filter(array_merge(
+                [$page->category()->value()],
+                $page->tags()->split(',')
+            ))),
+            'path' => '/' . $page->id(),
+            'publishedAt' => $publishedAt,
+        ],
+    ];
 }
 
 function mirtheAtprotoRequest(
@@ -135,6 +193,7 @@ Kirby::plugin('mirthe/atprotoexport', [
         'pds'         => option('atprotoexport.pds'),
         'identifier'  => option('atprotoexport.identifier'),
         'password'    => option('atprotoexport.password'),
+        'timezone'    => option('atprotoexport.timezone', 'Europe/Amsterdam'),
     ],
     'routes' => [
         [
@@ -166,40 +225,6 @@ Kirby::plugin('mirthe/atprotoexport', [
                 throw new \Kirby\Exception\PermissionException('Unauthorized');
             }
         ],
-
-        [
-            'pattern' => 'atprotoexport/dedupe',
-            'method'  => 'GET|POST',
-            'action'  => function () {
-                $kirby = kirby();
-
-                if (
-                    ($user = $kirby->user()) &&
-                    $user->role()->id() === 'admin'
-                ) {
-                    return include __DIR__ . '/dedupe.php';
-                }
-
-                throw new \Kirby\Exception\PermissionException('Unauthorized');
-            }
-        ],
-
-        [
-            'pattern' => 'atprotoexport/migrate',
-            'method'  => 'GET|POST',
-            'action'  => function () {
-                $kirby = kirby();
-
-                if (
-                    ($user = $kirby->user()) &&
-                    $user->role()->id() === 'admin'
-                ) {
-                    return include __DIR__ . '/migrate.php';
-                }
-
-                throw new \Kirby\Exception\PermissionException('Unauthorized');
-            }
-        ]
 
     ]
 ]);
